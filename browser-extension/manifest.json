@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "StreamedJams",
+  "version": "1.1.0",
+  "minimum_chrome_version": "123",
+  "description": "Opens a page, link, or media file in the local StreamedJams downloader.",
+  "permissions": ["activeTab", "contextMenus"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_title": "Open page in StreamedJams",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png"
+    }
+  }
+}

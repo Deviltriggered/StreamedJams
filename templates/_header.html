@@ -1,0 +1,24 @@
+{% set desktop_apps = [('/', 'download', 'Downloader', 'download'), ('/convert', 'convert', 'Converter', 'convert'), ('/pdf', 'pdf', 'PDF', 'file')] %}
+<header class="taskbar">
+  <div class="taskbar-inner">
+    <details class="start-menu" id="start-menu">
+      <summary class="button"><img class="brand-icon" src="{{ url_for('static', filename='streamedjams.png') }}" alt="" width="20" height="20">Start</summary>
+      <div class="start-panel">
+        <strong class="start-brand">{{ app_name }}</strong>
+        <nav class="start-links" aria-label="Start menu">
+          {% for href, id, label, icon in desktop_apps %}
+          <a href="{{ href }}" {% if page == id %}aria-current="page"{% endif %}><i class="icon icon-{{ icon }}" aria-hidden="true"></i>{{ label }}</a>
+          {% endfor %}
+        </nav>
+      </div>
+    </details>
+    <nav class="task-buttons" aria-label="Tools">
+      {% for href, id, label, icon in desktop_apps %}
+      <a class="button" href="{{ href }}" {% if page == id %}aria-current="page"{% endif %}><i class="icon icon-{{ icon }}" aria-hidden="true"></i>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="task-status">
+      <button id="desktop-sounds" class="button sound-button" type="button" aria-pressed="false" aria-label="Interface sounds" title="Interface sounds" data-sound-events="{{ desktop_sound_events }}"><i class="icon icon-audio" aria-hidden="true"></i><span>Sound off</span></button>
+    </div>
+  </div>
+</header>

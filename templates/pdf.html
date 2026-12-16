@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF · {{ app_name }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='streamedjams.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pdf.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='desktop.css') }}">
+  <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='jobs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='pdf-layout.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='pdf.js') }}" defer></script>
+</head>
+<body data-page="pdf">
+  {% include "_header.html" %}
+  <main class="shell">
+    <div class="intro">
+      <h1><img class="brand-icon" src="{{ url_for('static', filename='streamedjams.png') }}" alt="" width="24" height="24"><span>{{ app_name }} · PDF tools</span></h1>
+      <p>Assemble documents, reorder pages, and export them as images.</p>
+    </div>
+    <div class="pdf-layout">
+      <section class="work pdf-tools" aria-labelledby="tools-heading">
+        <h2 id="tools-heading">Tools</h2>
+        <div class="pdf-tool-groups">
+          {% for section in ['Pages', 'Files', 'Page design'] %}
+          <fieldset>
+            <legend>{{ section }}</legend>
+            {% for id, (title, description, group, action) in tools.items() if group == section %}
+            <label class="tool-option">
+              <input type="radio" name="tool" value="{{ id }}" data-title="{{ title }}" data-description="{{ description }}" data-action="{{ action }}" {% if id == 'merge' %}checked{% endif %}>
+              <span>{{ title }}</span>
+            </label>
+            {% endfor %}
+          </fieldset>
+          {% endfor %}
+        </div>
+      </section>
+      <section class="work pdf-work" aria-labelledby="operation-title">
+        <div class="step pdf-heading">
+          <div class="file-symbol"><i class="icon icon-file" aria-hidden="true"></i></div>
+          <div>
+            <h2 id="operation-title">{{ tools.merge[0] }}</h2>
+            <p class="hint" id="operation-description">{{ tools.merge[1] }}</p>
+          </div>
+        </div>
+        <form id="pdf-form">
+          <section class="step">
+            <div class="dropzone" id="pdf-drop" data-max-files="{{ max_files }}">
+              <span class="file-symbol" aria-hidden="true"><i class="icon icon-upload"></i></span>
+              <strong>Drop files here</strong>
+              <span class="hint" id="file-limit">2–{{ max_files }} PDFs · up to 256 MiB total</span>
+              <input type="file" id="pdf-files" accept=".pdf,application/pdf" multiple hidden>
+              <button type="button" class="button outline" id="choose-files">Choose files</button>
+            </div>
+            <ol id="pdf-list" class="pdf-list" aria-label="Source file order" hidden></ol>
+          </section>
+          <section class="step pdf-fields" id="pdf-settings" aria-label="Settings" hidden>
+            <label class="control pages-control" data-for="split rotate to-jpg numbers watermark">
+              <span id="pages-label">Pages</span>
+              <input name="pages" maxlength="2500" aria-describedby="pages-hint">
+              <span class="hint" id="pages-hint"></span>
+            </label>
+            <label class="control" data-for="rotate">Rotation
+              <select name="angle"><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">90° counterclockwise</option></select>
+            </label>
+            <label class="control" data-for="to-jpg">Resolution
+              <select name="dpi"><option value="72">72 DPI</option><option value="144" selected>144 DPI</option><option value="200">200 DPI</option></select>
+            </label>
+            <label class="control" data-for="from-images">Page size
+              <select name="paper"><option value="a4">A4, automatic orientation</option><option value="image">Match image size</option></select>
+            </label>
+            <label class="control" data-for="numbers">Start numbering at
+              <input type="number" name="first" min="0" max="99999" value="1" required>
+            </label>
+            <label class="control" data-for="numbers">Position
+              <select name="position"><option value="center">Bottom center</option><option value="left">Bottom left</option><option value="right">Bottom right</option></select>
+            </label>
+            <label class="control" data-for="watermark">Text
+              <input name="text" maxlength="80" placeholder="For example, Draft" required>
+            </label>
+            <label class="control" data-for="watermark">Opacity, %
+              <input name="opacity" type="number" min="5" max="85" value="25" required>
+            </label>
+            <label class="control" data-for="protect unlock">
+              <span id="password-label">Password</span>
+              <input name="password" type="password" maxlength="127" autocomplete="off" required>
+            </label>
+          </section>
+          <section class="step" id="pdf-previews" aria-labelledby="pdf-previews-title" hidden>
+            <h2 id="pdf-previews-title">Page previews</h2>
+            <div id="pdf-preview-groups"></div>
+            <button class="button outline" type="button" id="preview-protected" hidden>Preview with password</button>
+          </section>
+          <section class="step page-editor" id="page-editor" aria-labelledby="page-editor-title" hidden>
+            <div class="page-editor-head">
+              <div>
+                <h2 id="page-editor-title">Document pages</h2>
+                <p class="hint">Drag thumbnails or use the arrow buttons to reorder pages.</p>
+              </div>
+              <button type="button" class="button outline" id="reset-pages">Reset changes</button>
+            </div>
+            <p class="hint pages-status" id="pages-status" role="status"></p>
+            <ol id="page-grid" class="page-grid" aria-label="Pages in the new order"></ol>
+          </section>
+          <div class="action">
+            <button type="submit" class="button primary" id="pdf-start" disabled>Merge</button>
+            <span class="hint" id="pdf-ready">Add at least two PDFs</span>
+          </div>
+          <p id="pdf-error" class="error operation-feedback" role="alert" hidden></p>
+        </form>
+        <section id="pdf-outcome" class="job-panel" hidden aria-live="polite">
+          <div><h2 id="pdf-status">Processing files</h2><span id="pdf-percent"></span></div>
+          <progress id="pdf-progress" max="100" aria-label="Processing PDF"></progress>
+          <p class="hint" id="pdf-detail"></p>
+          <a class="button outline" id="pdf-save" hidden download><i class="icon icon-download" aria-hidden="true"></i>Save result</a>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

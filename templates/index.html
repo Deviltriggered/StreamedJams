@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Converter' if page == 'convert' else 'Downloader' }} · {{ app_name }}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='streamedjams.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='desktop.css') }}">
+  <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='jobs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='video-timeline.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body data-page="{{ page }}">
+  {% include "_header.html" %}
+
+  <main class="shell">
+    <div class="intro">
+      <h1><img class="brand-icon" src="{{ url_for('static', filename='streamedjams.png') }}" alt="" width="24" height="24"><span>{{ app_name }} · {{ 'File converter' if page == 'convert' else 'Media downloader' }}</span></h1>
+      <p>{{ 'Change the format, quality, and size of video, audio, and images.' if page == 'convert' else 'Download video, audio, images, and photo albums from a link.' }}</p>
+    </div>
+    {% if not ffmpeg %}
+    <p class="dependency" role="status">Install FFmpeg and FFprobe and add them to PATH to work with video and audio.</p>
+    {% endif %}
+    <div class="workspace">
+      <section class="work" aria-label="Operation settings">
+        <section class="step source-step">
+          {% if page == 'download' %}
+          <form id="source-form">
+            <h2><label for="source-url">Media link or title</label></h2>
+            <div class="url-row">
+              <div class="url-wrap"><i class="icon icon-link" aria-hidden="true"></i><input id="source-url" type="text" placeholder="Paste a link or type a title" required maxlength="8192" autocomplete="off" spellcheck="false" aria-describedby="url-hint"></div>
+              <button class="button primary" id="analyze">Check link</button>
+            </div>
+            <p class="hint" id="url-hint">Search YouTube by title or paste a media link. Choose Yandex Music or Spotify to search its catalog.</p>
+          </form>
+          {% else %}
+          <h2>Source file</h2>
+          <div class="dropzone" id="dropzone">
+            <span class="file-symbol" aria-hidden="true"><i class="icon icon-upload"></i></span>
+            <strong>Drop a file here</strong>
+            <span class="hint">Use the desktop dialog for large files. Browser uploads are limited to 2 GiB.</span>
+            <input id="local-file" type="file" accept="video/*,audio/*,image/*,.mkv,.flac,.opus,.avi,.mka" hidden>
+            <div class="desktop-buttons">
+              <button class="button outline" id="choose-file" type="button">Choose on disk</button>
+              <button class="button outline" id="upload-file" type="button">Upload in browser</button>
+            </div>
+          </div>
+          <p id="local-path" class="hint local-path" hidden></p>
+          {% endif %}
+          <div id="source-progress" hidden aria-live="polite" class="source-progress">
+            <span class="progress-text"></span><progress max="100" aria-label="Preparing source"></progress>
+          </div>
+          <p id="source-error" class="error" role="alert" hidden></p>
+          {% if page == 'download' %}
+          <div class="source-results" id="source-results" hidden>
+            <details id="search-menu">
+              <summary id="search-heading"></summary>
+              <ul id="search-items"></ul>
+            </details>
+            <p class="hint" id="search-note" role="status" hidden></p>
+          </div>
+          <div class="source-guide" id="source-guide" hidden>
+            <p class="hint" id="source-guide-text" role="status"></p>
+            <div class="source-guide-actions">
+              <button class="button primary" id="find-recording" type="button" hidden>Find licensed copies</button>
+              <button class="button outline" id="find-youtube-recording" type="button" hidden>Find on YouTube Music</button>
+              <a class="button outline" id="source-guide-link" target="_blank" rel="noopener noreferrer"></a>
+              <a class="button outline" id="source-guide-convert" href="/convert">Convert the saved file</a>
+            </div>
+          </div>
+          {% endif %}
+          <div class="source-info" id="source-info" hidden>
+            <i class="icon icon-file" aria-hidden="true"></i>
+            <div><strong id="source-title"></strong><div class="hint" id="source-meta"></div></div>
+          </div>
+          {% if page == 'download' %}
+          <div class="source-guide-actions" id="linked-recording-actions" hidden>
+            <button class="button outline" id="find-linked-recording" type="button">Find licensed downloads of the Yandex track</button>
+          </div>
+          <p class="hint catalog-status" id="recording-catalog-status" role="status" hidden></p>
+          <fieldset class="recording-choices" id="recording-choices" hidden>
+            <legend>Licensed versions</legend>
+            <ul id="recording-items"></ul>
+          </fieldset>
+          <fieldset class="recording-choices music-tracks" id="music-tracks" hidden>
+            <legend>Tracks to save</legend>
+            <p class="hint" id="music-track-count" aria-live="polite"></p>
+            <p class="hint">The ZIP includes available recordings and a report for skipped tracks.</p>
+            <ul id="music-track-items"></ul>
+          </fieldset>
+          <div class="media-preview" id="media-preview" hidden>
+            <div id="preview-player"></div>
+            <p class="hint" id="preview-error" role="status" hidden>Preview unavailable. You can still choose a download format.</p>
+          </div>
+          {% else %}
+          <div class="media-preview" id="local-preview" hidden><img alt="Image preview"></div>
+          <details id="local-tools" hidden>
+            <summary>File details</summary>
+            <dl class="local-file-details" id="file-details"></dl>
+            <button class="button outline" id="fingerprint-start" type="button" hidden>Calculate audio fingerprint</button>
+            <p class="hint" id="fingerprint-status" role="status" hidden></p>
+            <label class="control" id="fingerprint-result" hidden>Audio fingerprint<textarea readonly rows="3"></textarea></label>
+          </details>
+          {% endif %}
+        </section>
+        <form id="operation-form">
+          <section class="step">
+            <fieldset id="modes">
+              <legend>{{ 'Output type' if page == 'convert' else 'What to download' }}</legend>
+              <div class="modes">
+                <label><input type="radio" name="mode" value="video" checked><span><i class="icon icon-video" aria-hidden="true"></i>Video</span></label>
+                <label><input type="radio" name="mode" value="silent"><span><i class="icon icon-muted" aria-hidden="true"></i>Video only</span></label>
+                <label><input type="radio" name="mode" value="audio"><span><i class="icon icon-audio" aria-hidden="true"></i>Audio</span></label>
+                <label><input type="radio" name="mode" value="image"><span><i class="icon icon-image" aria-hidden="true"></i>Image</span></label>
+                {% if page == 'download' %}
+                <label><input type="radio" name="mode" value="album"><span><i class="icon icon-album" aria-hidden="true"></i>Photo album</span></label>
+                <label hidden><input type="radio" name="mode" value="playlist"><span><i class="icon icon-video" aria-hidden="true"></i>Playlist</span></label>
+                {% endif %}
+              </div>
+            </fieldset>
+            {% if page == 'download' %}
+            <div class="source-quality" id="source-quality-controls">
+              <label class="control" for="source-quality"><span id="source-quality-label">Source quality</span>
+                <select id="source-quality" disabled><option>Check a link to see available formats</option></select>
+              </label>
+              <div class="size-note"><span>Source size</span><strong id="source-size">Unknown</strong></div>
+            </div>
+            <label class="hint music-tags" id="music-tag-option" hidden>
+              <input type="checkbox" id="music-tags"> Add music tags, cover and any lyrics already in the audio file
+            </label>
+            {% endif %}
+          </section>
+          <section class="step output-step" id="output-step">
+            {% if page == 'download' %}
+            <label class="switch-row">
+              <span><strong>Convert after download</strong>
+                <span class="hint">Choose an output format, quality, or target size.</span></span>
+              <span class="switch"><input type="checkbox" id="use-conversion"><span aria-hidden="true"></span></span>
+            </label>
+            {% else %}
+            <h2>Output settings</h2>
+            <label class="control preset-control" for="conversion-preset">Preset
+              <select id="conversion-preset">
+                <option value="">Custom settings</option>
+                {% for key, (_, modes, label, description) in conversion_presets.items() %}
+                <option value="{{ key }}" data-label="{{ label }}" data-description="{{ description }}" disabled>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <p class="hint" id="preset-detail" hidden></p>
+            <fieldset class="sticker-fragment" id="sticker-fragment" hidden>
+              <legend>Sticker fragment</legend>
+              <div class="sticker-monitor">
+                <video id="sticker-source" muted playsinline controls preload="metadata" aria-label="Source video" hidden></video>
+                <img id="sticker-still" alt="Source frame at the timeline position" hidden>
+                <p id="sticker-monitor-status" class="hint" role="status">Loading source preview…</p>
+              </div>
+              <div id="sticker-timeline" class="video-timeline">
+                <div class="timeline-track" id="timeline-track">
+                  <div class="timeline-scale" aria-hidden="true"><span class="timeline-selection"></span><span class="timeline-playhead"></span></div>
+                  <input type="range" id="timeline-start" min="0" max="3" step="any" value="0" aria-label="Fragment start" aria-describedby="timeline-help">
+                  <input type="range" id="timeline-end" min="0" max="3" step="any" value="3" aria-label="Fragment end" aria-describedby="timeline-help">
+                </div>
+                <div class="timeline-labels"><span>0:00</span><span id="timeline-position" data-position>0:00.00</span><span id="timeline-duration" data-duration></span></div>
+                <p class="hint" id="timeline-help">Drag either handle to choose up to 3 seconds. Use the arrow keys to move by 0.1 s, or Shift + arrow to move by 1 s.</p>
+              </div>
+              <div class="fragment-fields">
+                <label class="control">Start, seconds<input id="sticker-start" type="number" min="0" step="any" value="0"></label>
+                <label class="control">End, seconds<input id="sticker-end" type="number" min="0" step="any" value="3"></label>
+              </div>
+              <p class="hint" id="sticker-range-hint"></p>
+              <button class="button outline" id="preview-fragment" type="button">Preview fragment</button>
+              <video id="fragment-player" controls muted loop playsinline hidden></video>
+              <p class="hint" id="fragment-status" role="status" hidden></p>
+            </fieldset>
+            {% endif %}
+            <div id="settings" {% if page == 'download' %}hidden{% endif %}>
+              <div class="fields">
+                <label class="control">Format<select id="format"></select></label>
+                <label class="control">Quality<select id="quality">
+                  <option value="high" data-bitrate="{{ audio_bitrates.high }}">High</option>
+                  <option value="standard" data-bitrate="{{ audio_bitrates.standard }}" selected>Standard</option>
+                  <option value="small" data-bitrate="{{ audio_bitrates.small }}">Compact</option>
+                </select></label>
+                <label class="control">Target size, MiB<input type="number" id="target" min="0.01" max="2048" step="any" placeholder="No limit"></label>
+              </div>
+              <p class="hint" id="target-hint"></p>
+              <details>
+                <summary>Advanced settings</summary>
+                <div class="fields extra-fields">
+                  <label class="control" data-for="video silent">Resolution<select id="resolution">
+                    <option value="">Same as source</option><option>2160</option><option>1440</option><option>1080</option>
+                    <option>720</option><option>480</option><option>360</option>
+                  </select></label>
+                  <label class="control" data-for="video silent">Frame rate<select id="fps">
+                    <option value="">Same as source</option><option>24</option><option>25</option><option>30</option><option>50</option><option>60</option>
+                  </select></label>
+                  <label class="control" data-for="audio video">Sample rate, Hz<select id="rate">
+                    <option value="">Automatic</option><option>22050</option><option>32000</option><option>44100</option><option>48000</option>
+                  </select></label>
+                  <label class="control" data-for="audio video">Audio channels<select id="channels">
+                    <option value="">Automatic</option><option value="1">Mono</option><option value="2">Stereo</option>
+                  </select></label>
+                  <label class="control" data-for="image">Long edge, pixels<input type="number" min="16" max="8192" id="image-size" placeholder="Same as source"></label>
+                </div>
+              </details>
+            </div>
+            <label id="trim-option" class="trim-option" hidden><input type="checkbox" id="use-trim">
+              {{ 'Trim before saving' if page == 'download' else 'Trim video' }}
+            </label>
+            <fieldset id="trim-fields" class="sticker-fragment" hidden>
+              <legend>Video clip</legend>
+              {% if page == 'convert' %}
+              <div class="sticker-monitor">
+                <video id="trim-source" muted playsinline controls preload="metadata" aria-label="Source video" hidden></video>
+                <img id="trim-still" alt="Source frame at the selected time" hidden>
+                <p class="hint" id="trim-monitor-status" role="status" hidden></p>
+              </div>
+              {% endif %}
+              <div id="trim-timeline" class="video-timeline">
+                <div class="timeline-track">
+                  <div class="timeline-scale" aria-hidden="true"><span class="timeline-selection"></span><span class="timeline-playhead"></span></div>
+                  <input type="range" min="0" max="1" step="any" value="0" aria-label="Clip start">
+                  <input type="range" min="0" max="1" step="any" value="1" aria-label="Clip end">
+                </div>
+                <div class="timeline-labels"><span>0:00</span><span data-position>0:00.00</span><span data-duration></span></div>
+              </div>
+              <div class="fragment-fields">
+                <label class="control">Start, seconds<input id="trim-start" type="number" min="0" step="any" value="0"></label>
+                <label class="control">End, seconds<input id="trim-end" type="number" min="0" step="any"></label>
+              </div>
+              <p id="trim-note" class="hint"></p>
+              {% if page == 'download' %}<p class="hint">The source is downloaded first. Only the chosen clip is saved.</p>{% endif %}
+            </fieldset>
+            {% if page == 'convert' %}
+            <p class="hint" id="output-estimate" hidden></p>
+            {% if windows_console %}
+            <label class="hint console-option" id="console-option" hidden><input type="checkbox" id="conversion-console"> Show FFmpeg in a console window</label>
+            {% endif %}
+            {% endif %}
+          </section>
+          <div class="action">
+            <button id="start" class="button primary" disabled><i class="icon {{ 'icon-convert' if page == 'convert' else 'icon-download' }}" aria-hidden="true"></i><span>{{ 'Convert' if page == 'convert' else 'Download media' }}</span></button>
+            <span class="hint" id="action-hint">{{ 'Choose a source file' if page == 'convert' else 'Check a link first' }}</span>
+          </div>
+          <p id="job-error" class="error operation-feedback" role="alert" hidden></p>
+        </form>
+        <section id="job-panel" class="job-panel" hidden aria-live="polite" aria-labelledby="job-title">
+          <div><h2 id="job-title">Processing file</h2><span id="job-percent"></span></div>
+          <progress id="job-bar" max="100" aria-label="Processing file"></progress>
+          <p class="hint" id="job-detail"></p>
+          <div id="sticker-adjustments" class="sticker-adjustments" hidden>
+            <p class="hint" id="sticker-size-note"></p>
+            <button class="button outline" id="sticker-fit" type="button">Fit the size limit</button>
+            <button class="button outline" id="sticker-fps" type="button">Use 15 fps and smaller artwork</button>
+            <button class="button outline" id="sticker-shorten" type="button">Shorten the fragment</button>
+          </div>
+          <a class="button outline" id="save" hidden download><i class="icon icon-download" aria-hidden="true"></i><span>Save file</span></a>
+          <button class="button outline" id="save-on-disk" type="button" hidden>Save to destination</button>
+          <button class="button outline" id="offer-png" type="button" hidden>Convert to PNG</button>
+          <a class="button outline" id="save-original-webp" hidden download>Save original WebP</a>
+          <a class="button outline" id="save-lyrics" hidden download>Save lyrics</a>
+        </section>
+      </section>
+
+      <aside class="sidebar">
+        <section class="reference">
+          <div class="reference-heading">
+            <div class="reference-icon"><i class="icon {{ 'icon-convert' if page == 'convert' else 'icon-link' }}" aria-hidden="true"></i></div>
+            <h2>{{ 'Output formats' if page == 'convert' else 'Media sources' }}</h2>
+          </div>
+          {% if page == 'download' %}
+          <ul class="platforms">
+            {% for key, name, mark, note, homepage, domains in media_sources %}
+            <li>
+              <button type="button" class="platform-card" data-platform="{{ key }}" data-domains="{{ domains | join(' ') }}"
+                      data-home="{{ homepage }}" aria-pressed="false">
+                <span class="platform-icon {{ key }}" aria-hidden="true">{{ mark }}</span>
+                <span class="platform-text"><strong>{{ name }}</strong><small>{{ note }}</small></span>
+              </button>
+            </li>
+            {% endfor %}
+          </ul>
+          <p class="reference-note">Click a source to select it. Click it again to open the source or its pasted link.</p>
+          <a class="sources-directory" href="https://github.com/yt-dlp/yt-dlp/blob/{{ ytdlp_source_ref }}/supportedsites.md"
+             target="_blank" rel="noopener noreferrer">Supported sites in yt-dlp<i class="external-link" aria-hidden="true">↗</i></a>
+          {% else %}
+          <dl class="format-list">
+            <div><dt>Video</dt><dd>MP4 · MKV · WebM</dd></div>
+            <div><dt>Audio</dt><dd>MP3 · M4A · Opus · WAV · FLAC</dd></div>
+            <div><dt>Images</dt><dd>JPG · PNG · WebP</dd></div>
+          </dl>
+          {% endif %}
+        </section>
+        {% if page == 'download' %}
+        <p class="sidebar-hint">Available tracks vary by source. Download media you have permission to save.</p>
+        {% endif %}
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
